@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>正規表現 パターンテスト マッチ解説 ジェネレーター</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .match-0 { background-color: #fde68a; color: #000; border-radius: 2px; }
+  .match-1 { background-color: #a7f3d0; color: #000; border-radius: 2px; }
+  .match-2 { background-color: #bfdbfe; color: #000; border-radius: 2px; }
+  .match-3 { background-color: #fca5a5; color: #000; border-radius: 2px; }
+  pre { white-space: pre-wrap; word-break: break-all; }
+  .chip { cursor: pointer; transition: background 0.15s; }
+  .chip:hover { opacity: 0.8; }
+</style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen p-4">
+<div class="max-w-5xl mx-auto">
+  <h1 class="text-2xl font-bold mb-1 text-yellow-400">🔍 正規表現 パターンテスト &amp; マッチ解説</h1>
+  <p class="text-gray-400 text-sm mb-4">パターンを入力してリアルタイムマッチ確認。各グループの解説付き。</p>
+
+  <!-- Regex input -->
+  <div class="bg-gray-800 rounded-lg p-4 mb-3">
+    <div class="flex items-center gap-2 mb-2">
+      <span class="text-gray-400 text-lg">/</span>
+      <input id="regexInput" type="text" placeholder="[a-z]+|\\d{3}" aria-label="正規表現パターン"
+        class="flex-1 bg-gray-700 rounded px-3 py-2 font-mono text-yellow-300 text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500" />
+      <span class="text-gray-400 text-lg">/</span>
+      <div class="flex gap-3 ml-1">
+        <label class="flex items-center gap-1 text-sm cursor-pointer" title="グローバル">
+          <input type="checkbox" id="flag_g" checked class="accent-yellow-400"> <span class="text-gray-300">g</span>
+        </label>
+        <label class="flex items-center gap-1 text-sm cursor-pointer" title="大文字小文字無視">
+          <input type="checkbox" id="flag_i" class="accent-yellow-400"> <span class="text-gray-300">i</span>
+        </label>
+        <label class="flex items-center gap-1 text-sm cursor-pointer" title="マルチライン">
+          <input type="checkbox" id="flag_m" class="accent-yellow-400"> <span class="text-gray-300">m</span>
+        </label>
+        <label class="flex items-center gap-1 text-sm cursor-pointer" title="ドットが改行にも一致">
+          <input type="checkbox" id="flag_s" class="accent-yellow-400"> <span class="text-gray-300">s</span>
+        </label>
+      </div>
+    </div>
+    <div id="regexError" class="hidden text-red-400 text-xs mt-1 flex items-center gap-1">
+      <span>⚠️</span><span id="regexErrorMsg"></span>
+    </div>
+  </div>
+
+  <!-- Test text -->
+  <div class="bg-gray-800 rounded-lg p-4 mb-3">
+    <label class="text-sm text-gray-400 mb-1 block">テスト文字列</label>
+    <textarea id="testInput" rows="5" placeholder="テストしたい文字列を入力..."
+      aria-label="テスト文字列"
+      class="w-full bg-gray-700 rounded px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500 resize-y"></textarea>
+  </div>
+
+  <!-- Quick reference chips -->
+  <div class="bg-gray-800 rounded-lg p-3 mb-3">
+    <div class="text-xs text-gray-400 mb-2 font-semibold">クイックリファレンス（クリックで挿入）</div>
+    <div class="flex flex-wrap gap-2" id="chipArea"></div>
+  </div>
+
+  <!-- Match count -->
+  <div id="matchCountBar" class="text-sm mb-3 text-gray-300 hidden">
+    <span id="matchCount" class="font-bold text-yellow-400"></span>
+  </div>
+
+  <!-- Highlighted result -->
+  <div class="bg-gray-800 rounded-lg p-4 mb-3">
+    <div class="text-xs text-gray-400 mb-2 font-semibold">マッチハイライト</div>
+    <pre id="highlightOutput" class="text-sm min-h-12 font-mono bg-gray-700 rounded p-3 leading-6"></pre>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+    <!-- Match list -->
+    <div class="bg-gray-800 rounded-lg p-4">
+      <div class="text-xs text-gray-400 mb-2 font-semibold">マッチ一覧</div>
+      <div id="matchList" class="text-sm space-y-2 max-h-64 overflow-y-auto"></div>
+    </div>
+
+    <!-- Named capture groups -->
+    <div class="bg-gray-800 rounded-lg p-4">
+      <div class="text-xs text-gray-400 mb-2 font-semibold">名前付きキャプチャグループ</div>
+      <div id="namedGroupsArea" class="text-sm max-h-64 overflow-y-auto"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const chips = [
+  { label: 'メールアドレス', pattern: '[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}' },
+  { label: 'URL', pattern: 'https?:\\/\\/[^\\s]+' },
+  { label: '数字列', pattern: '\\d+' },
+  { label: '日付 (YYYY-MM-DD)', pattern: '\\d{4}-\\d{2}-\\d{2}' },
+  { label: '日本語', pattern: '[\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff]+' },
+  { label: '郵便番号', pattern: '\\d{3}-?\\d{4}' },
+  { label: '電話番号', pattern: '0\\d{1,4}-?\\d{1,4}-?\\d{4}' },
+  { label: 'IPアドレス', pattern: '(?:\\d{1,3}\\.){3}\\d{1,3}' },
+  { label: '英単語', pattern: '\\b[a-zA-Z]+\\b' },
+  { label: 'HTMLタグ', pattern: '<[^>]+>' },
+];
+
+const chipArea = document.getElementById('chipArea');
+chips.forEach(c => {
+  const btn = document.createElement('button');
+  btn.className = 'chip bg-gray-600 hover:bg-gray-500 text-xs px-2 py-1 rounded text-gray-200';
+  btn.textContent = c.label;
+  btn.setAttribute('aria-label', `${c.label}のパターンを挿入`);
+  btn.onclick = () => {
+    document.getElementById('regexInput').value = c.pattern;
+    runMatch();
+  };
+  chipArea.appendChild(btn);
+});
+
+function getFlags() {
+  let f = '';
+  if (document.getElementById('flag_g').checked) f += 'g';
+  if (document.getElementById('flag_i').checked) f += 'i';
+  if (document.getElementById('flag_m').checked) f += 'm';
+  if (document.getElementById('flag_s').checked) f += 's';
+  return f;
+}
+
+function getNamedGroups(pattern) {
+  const names = [];
+  const namedRe = /\(\?<([^>]+)>/g;
+  let m;
+  while ((m = namedRe.exec(pattern)) !== null) names.push(m[1]);
+  return names;
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function runMatch() {
+  const pattern = document.getElementById('regexInput').value;
+  const text = document.getElementById('testInput').value;
+  const errDiv = document.getElementById('regexError');
+  const errMsg = document.getElementById('regexErrorMsg');
+  const highlightOutput = document.getElementById('highlightOutput');
+  const matchList = document.getElementById('matchList');
+  const namedGroupsArea = document.getElementById('namedGroupsArea');
+  const matchCountBar = document.getElementById('matchCountBar');
+  const matchCountEl = document.getElementById('matchCount');
+
+  // Clear
+  highlightOutput.textContent = '';
+  matchList.innerHTML = '';
+  namedGroupsArea.innerHTML = '';
+  errDiv.classList.add('hidden');
+  document.getElementById('regexInput').classList.remove('ring-2','ring-red-500');
+  matchCountBar.classList.add('hidden');
+
+  if (!pattern) {
+    highlightOutput.textContent = text;
+    return;
+  }
+
+  let re;
+  try {
+    const flags = getFlags();
+    re = new RegExp(pattern, flags.includes('g') ? flags : flags + 'g');
+  } catch (e) {
+    errDiv.classList.remove('hidden');
+    errMsg.textContent = e.message;
+    document.getElementById('regexInput').classList.add('ring-2','ring-red-500');
+    highlightOutput.textContent = text;
+    return;
+  }
+
+  const namedGroups = getNamedGroups(pattern);
+  const matches = [];
+  let m;
+  re.lastIndex = 0;
+  while ((m = re.exec(text)) !== null) {
+    matches.push({ index: m.index, end: m.index + m[0].length, full: m[0], groups: m.slice(1), named: m.groups || {} });
+    if (!m[0].length) re.lastIndex++; // avoid infinite loop on zero-length match
+    if (matches.length > 500) break;
+  }
+
+  // Highlight
+  const colors = ['match-0','match-1','match-2','match-3'];
+  const frag = document.createDocumentFragment();
+  let last = 0;
+  matches.forEach((match, i) => {
+    if (match.index > last) {
+      frag.appendChild(document.createTextNode(text.slice(last, match.index)));
+    }
+    const span = document.createElement('span');
+    span.className = colors[i % 4];
+    span.setAttribute('title', `マッチ #${i+1}: "${match.full}"`);
+    span.textContent = match.full;
+    frag.appendChild(span);
+    last = match.end;
+  });
+  if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+  highlightOutput.innerHTML = '';
+  highlightOutput.appendChild(frag);
+
+  // Count
+  matchCountBar.classList.remove('hidden');
+  matchCountEl.textContent = `${matches.length} 件マッチ`;
+
+  // Match list
+  if (matches.length === 0) {
+    matchList.innerHTML = '<div class="text-gray-500 italic">マッチなし</div>';
+  } else {
+    matches.slice(0,50).forEach((match, i) => {
+      const div = document.createElement('div');
+      div.className = `rounded p-2 ${colors[i%4].replace('match-','').trim()} text-xs font-mono border border-gray-600`;
+      const colorClasses = ['bg-yellow-100','bg-green-100','bg-blue-100','bg-red-100'];
+      div.className = `rounded p-2 text-xs font-mono border border-gray-600 bg-gray-700`;
+      let html = `<div class="flex justify-between"><span class="font-bold text-yellow-300">#${i+1}</span><span class="text-gray-400">位置: ${match.index}–${match.end}</span></div>`;
+      html += `<div class="text-white mt-1">"${escapeHtml(match.full)}"</div>`;
+      if (match.groups.length) {
+        html += `<div class="text-gray-400 mt-1">グループ: ${match.groups.map((g,gi) => `<span class="text-blue-300">$${gi+1}="${escapeHtml(g??'undefined')}"</span>`).join(', ')}</div>`;
+      }
+      div.innerHTML = html;
+      matchList.appendChild(div);
+    });
+    if (matches.length > 50) {
+      const more = document.createElement('div');
+      more.className = 'text-gray-500 text-xs text-center pt-1';
+      more.textContent = `...他 ${matches.length - 50} 件`;
+      matchList.appendChild(more);
+    }
+  }
+
+  // Named groups table
+  if (namedGroups.length > 0 && matches.length > 0) {
+    const hasNamed = matches.some(m => Object.keys(m.named).length > 0);
+    if (hasNamed) {
+      let tableHtml = `<table class="w-full text-xs border-collapse"><thead><tr class="text-gray-400 border-b border-gray-600"><th class="text-left py-1 pr-2">グループ名</th>${matches.slice(0,10).map((_,i)=>`<th class="text-left py-1 pr-2">#${i+1}</th>`).join('')}</tr></thead><tbody>`;
+      namedGroups.forEach(name => {
+        tableHtml += `<tr class="border-b border-gray-700"><td class="py-1 pr-2 text-blue-300 font-mono">${escapeHtml(name)}</td>`;
+        matches.slice(0,10).forEach(match => {
+          const val = match.named[name];
+          tableHtml += `<td class="py-1 pr-2 text-white font-mono">${val !== undefined ? escapeHtml(val) : '<span class="text-gray-500">-</span>'}</td>`;
+        });
+        tableHtml += '</tr>';
+      });
+      tableHtml += '</tbody></table>';
+      namedGroupsArea.innerHTML = tableHtml;
+    } else {
+      namedGroupsArea.innerHTML = '<div class="text-gray-500 italic text-xs">名前付きグループ未使用</div>';
+    }
+  } else if (namedGroups.length === 0) {
+    namedGroupsArea.innerHTML = '<div class="text-gray-500 italic text-xs">パターンに (?&lt;name&gt;...) を使うと表示されます</div>';
+  }
+}
+
+document.getElementById('regexInput').addEventListener('input', runMatch);
+document.getElementById('testInput').addEventListener('input', runMatch);
+['flag_g','flag_i','flag_m','flag_s'].forEach(id => document.getElementById(id).addEventListener('change', runMatch));
+
+// Demo
+document.getElementById('regexInput').value = '(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})';
+document.getElementById('testInput').value = '今日は 2026-12-08 です。前回は 2026-11-30 でした。';
+document.getElementById('flag_g').checked = true;
+runMatch();
+</script>
+</body>
+</html>
